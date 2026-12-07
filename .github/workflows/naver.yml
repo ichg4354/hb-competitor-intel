@@ -1,0 +1,69 @@
+name: 네이버 수집
+
+on:
+  schedule:
+    - cron: '41 23 * * 0'   # UTC 일 23:41 = KST 월 08:41
+  workflow_dispatch:
+    inputs:
+      keywords:
+        description: '키워드 (공백 구분, 최대 5개)'
+        required: false
+        default: '맥스컷 비에날씬 콜레올로지'
+
+permissions:
+  contents: write
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - run: pip install requests
+
+      - name: 네이버 연결 확인
+        run: |
+          code=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 15 \
+            https://naverapihub.apigw.ntruss.com/search-trend/v1/search || echo 000)
+          echo "ntruss 응답 코드: $code"
+          if [ "$code" = "000" ]; then
+            echo "::error::러너에서 네이버 API 게이트웨이에 닿지 못했습니다."
+            exit 1
+          fi
+
+      - name: 뉴스 수집
+        env:
+          NCP_KEY_ID: ${{ secrets.NCP_KEY_ID }}
+          NCP_KEY: ${{ secrets.NCP_KEY }}
+        run: python naver_news.py
+
+      - name: 키워드 수집
+        env:
+          NCP_KEY_ID: ${{ secrets.NCP_KEY_ID }}
+          NCP_KEY: ${{ secrets.NCP_KEY }}
+          SEARCHAD_API_KEY: ${{ secrets.SEARCHAD_API_KEY }}
+          SEARCHAD_SECRET: ${{ secrets.SEARCHAD_SECRET }}
+          CUSTOMER_ID: ${{ secrets.CUSTOMER_ID }}
+        run: python naver_keyword.py ${{ inputs.keywords || '맥스컷 비에날씬 콜레올로지' }}
+
+      - name: 결과 커밋
+        run: |
+          git config user.name  "naver-collector"
+          git config user.email "actions@users.noreply.github.com"
+          mkdir -p data
+          stamp=$(TZ=Asia/Seoul date +%Y-%m-%d)
+          for f in naver_news.json naver_keywords.json; do
+            [ -f "$f" ] && cp "$f" "data/${stamp}_${f}" && cp "$f" "data/latest_${f}"
+          done
+          git add data
+          git diff --staged --quiet || git commit -m "수집 $stamp"
+          git push
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: naver-json
+          path: '*.json'
