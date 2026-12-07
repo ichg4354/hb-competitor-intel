@@ -1,0 +1,228 @@
+#!/usr/bin/env python3
+# 네이버 키워드 수집기 v3 (NAVER API HUB 전용)
+#
+# v3 변경점
+#  - 월별 추이를 키워드 5개씩 한 호출로 묶음. 한 응답 안에서 한 번만
+#    정규화되므로 키워드 간 크기 비교가 성립한다. (v2는 키워드마다
+#    따로 호출해 전부 각자 100이 되어 비교 불가였음)
+#  - 블로그/카페/뉴스 문서수(total)를 수집. 검색광고 경쟁강도 대용.
+#  - 검색광고 API 없이 동작. 절대 검색수만 비는 상태로 완결.
+#
+# 실행:  python3 naver_keyword.py 맥스컷 비에날씬 콜레올로지
+
+import json, os, sys, time, datetime as dt
+
+try:
+    import requests
+except ImportError:
+    sys.exit("requests 가 필요합니다.  pip3 install requests")
+
+CRED = os.path.expanduser("~/.naver_creds.json")
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HERE, "naver_keywords.json")
+
+BASE = "https://naverapihub.apigw.ntruss.com"
+TREND = BASE + "/search-trend/v1/search"
+SHOP = BASE + "/shopping/v1/category"
+DOCS = {"blog": "/search/v1/blog", "cafe": "/search/v1/cafearticle",
+        "news": "/search/v1/news"}
+
+KEYWORDS = ["맥스컷", "비에날씬", "콜레올로지"]
+GROUP_MAX = 5   # 검색어트렌드 keywordGroups 상한
+
+CAT_CANDIDATES = [
+    ("50000006", "식품"), ("50000008", "생활/건강"),
+    ("50000002", "화장품/미용"), ("50000007", "스포츠/레저"),
+    ("50000005", "출산/육아"),
+]
+AGE_LABEL = {"10": "10대", "20": "20대", "30": "30대",
+             "40": "40대", "50": "50대", "60": "60대이상"}
+GENDER_LABEL = {"m": "남성", "f": "여성"}
+DEVICE_LABEL = {"pc": "PC", "mo": "모바일"}
+
+
+def creds():
+    if os.environ.get("NCP_KEY_ID") and os.environ.get("NCP_KEY"):
+        # GitHub Actions 등 CI 환경: 시크릿을 환경변수로 받는다
+        c = {"ncp_key_id": os.environ["NCP_KEY_ID"], "ncp_key": os.environ["NCP_KEY"]}
+        for k in ("searchad_api_key", "searchad_secret", "customer_id"):
+            if os.environ.get(k.upper()):
+                c[k] = os.environ[k.upper()]
+        return c
+    if not os.path.exists(CRED):
+        sys.exit("자격증명이 없습니다. " + CRED + " 또는 환경변수 NCP_KEY_ID / NCP_KEY 를 설정하세요.")
+    c = json.load(open(CRED, encoding="utf-8"))
+    for k in ("ncp_key_id", "ncp_key"):
+        if not c.get(k):
+            sys.exit("자격증명에 " + k + " 가 비어 있습니다.")
+    return c
+
+
+def headers(c):
+    return {"X-NCP-APIGW-API-KEY-ID": c["ncp_key_id"],
+            "X-NCP-APIGW-API-KEY": c["ncp_key"],
+            "Content-Type": "application/json"}
+
+
+def call(c, url, body=None, params=None, tries=3):
+    last = None
+    for i in range(tries):
+        try:
+            if body is None:
+                r = requests.get(url, headers=headers(c), params=params, timeout=25)
+            else:
+                r = requests.post(url, headers=headers(c),
+                                  data=json.dumps(body), timeout=25)
+        except Exception as ex:
+            last = {"error": "network", "detail": str(ex)[:200]}
+        else:
+            if r.status_code == 200:
+                return r.json()
+            last = {"error": r.status_code, "detail": r.text[:250]}
+            if r.status_code in (400, 404):
+                break
+        time.sleep(1.5 * (i + 1))
+    return last
+
+
+def monthly_batch(c, kws, s, e):
+    """키워드 최대 5개를 한 호출로. 한 응답 내에서 상호 비교 가능."""
+    body = {"startDate": s, "endDate": e, "timeUnit": "month",
+            "keywordGroups": [{"groupName": k, "keywords": [k]} for k in kws]}
+    r = call(c, TREND, body=body)
+    if isinstance(r, dict) and "error" in r:
+        return {k: dict(r) for k in kws}
+    out = {}
+    for res in r.get("results", []):
+        out[res.get("title")] = [
+            {"month": x["period"][:7], "index": round(float(x["ratio"]), 1)}
+            for x in res.get("data", [])]
+    for k in kws:
+        out.setdefault(k, {"error": "not_in_response"})
+    return out
+
+
+def segment(c, kind, cat, kw, s, e):
+    """쇼핑인사이트 키워드 세그먼트. 한 응답 내 group 들은 비교 가능."""
+    r = call(c, SHOP + "/keyword/" + kind,
+             body={"startDate": s, "endDate": e, "timeUnit": "month",
+                   "category": cat, "keyword": kw})
+    if isinstance(r, dict) and "error" in r:
+        return r
+    res = r.get("results", [])
+    if not res:
+        return {"error": "empty"}
+    agg = {}
+    for x in res[0].get("data", []):
+        g = x.get("group")
+        if g is not None:
+            agg[g] = agg.get(g, 0.0) + float(x.get("ratio", 0))
+    if not agg:
+        return {"error": "no_group"}
+    tot = sum(agg.values())
+    lab = {"age": AGE_LABEL, "gender": GENDER_LABEL, "device": DEVICE_LABEL}[kind]
+    return {lab.get(g, g): round(v / tot * 100, 1) for g, v in sorted(agg.items())}
+
+
+def find_cat(c, kw, s, e):
+    """후보 카테고리를 전부 찔러보고 연령 그룹이 가장 많은 것을 채택."""
+    best = (None, None, 0)
+    for cat, name in CAT_CANDIDATES:
+        r = segment(c, "age", cat, kw, s, e)
+        n = 0 if (isinstance(r, dict) and "error" in r) else len(r)
+        print("      %-10s(%s) 연령그룹 %d" % (name, cat, n), file=sys.stderr)
+        if n > best[2]:
+            best = (cat, name, n)
+        time.sleep(0.2)
+    return best
+
+
+def doc_counts(c, kw):
+    """블로그/카페/뉴스 문서수. 검색광고 경쟁강도 대용 지표."""
+    out = {}
+    for name, path in DOCS.items():
+        r = call(c, BASE + path, params={"query": kw, "display": 1})
+        if isinstance(r, dict) and "error" in r:
+            out[name] = r
+        else:
+            out[name] = r.get("total")
+        time.sleep(0.2)
+    return out
+
+
+def main():
+    kws = sys.argv[1:] or KEYWORDS
+    c = creds()
+    t = dt.date.today()
+    e = t.replace(day=1) - dt.timedelta(days=1)
+    s = (e.replace(day=1) - dt.timedelta(days=365)).replace(day=1)
+    s, e = s.isoformat(), e.isoformat()
+
+    out = {"collected_at": t.isoformat(), "period": [s, e], "keywords": {},
+           "method": {
+               "월별추이": "검색어트렌드 API. 같은 batch 번호끼리만 크기 비교 가능. 절대 검색수 아님",
+               "기기/성별/연령": "쇼핑인사이트 키워드 API. 네이버쇼핑 클릭 기준 비중(%)",
+               "문서수": "네이버 검색 API total. 콘텐츠 경쟁강도 대용이며 광고 경쟁강도가 아님",
+               "미수집": "월간 절대 검색수. 검색광고 키워드도구가 있어야 하며 계정 책임자 권한 필요"}}
+
+    print("기간 %s ~ %s" % (s, e), file=sys.stderr)
+
+    # 1) 월별 추이: 5개씩 묶어서
+    batches = [kws[i:i + GROUP_MAX] for i in range(0, len(kws), GROUP_MAX)]
+    monthly = {}
+    for bi, batch in enumerate(batches, 1):
+        print("\n[월별추이 batch %d] %s" % (bi, ", ".join(batch)), file=sys.stderr)
+        got = monthly_batch(c, batch, s, e)
+        for k in batch:
+            monthly[k] = (got[k], bi)
+        for k in batch:
+            v = got[k]
+            if isinstance(v, dict):
+                print("   %s 실패 %s" % (k, v), file=sys.stderr)
+            else:
+                print("   %-10s 최고 %s" % (k, max(x["index"] for x in v)),
+                      file=sys.stderr)
+        time.sleep(0.4)
+    if len(batches) > 1:
+        print("\n주의: batch 가 %d개입니다. 서로 다른 batch 의 수치는 비교하지 마세요."
+              % len(batches), file=sys.stderr)
+
+    # 2) 키워드별 세그먼트 + 문서수
+    for kw in kws:
+        print("\n[%s]" % kw, file=sys.stderr)
+        data, bi = monthly[kw]
+        it = {"monthly": data, "batch": bi}
+
+        print("   카테고리 탐색", file=sys.stderr)
+        cat, name, ngroup = find_cat(c, kw, s, e)
+        sparse = bool(cat) and ngroup < 3
+        it["category"] = {"cat_id": cat, "name": name,
+                          "age_groups": ngroup, "sparse": sparse}
+        if cat:
+            print("      채택 %s(%s)%s" % (name, cat,
+                  " / 그룹 부족, 비중 신뢰불가" if sparse else ""), file=sys.stderr)
+            for kind in ("device", "gender", "age"):
+                r = segment(c, kind, cat, kw, s, e)
+                if sparse and not (isinstance(r, dict) and "error" in r):
+                    r = {"error": "sparse_data", "groups_found": r}
+                it[kind] = r
+                print("      %-7s %s" % (kind, r), file=sys.stderr)
+                time.sleep(0.25)
+        else:
+            print("      쇼핑인사이트에 데이터 없음", file=sys.stderr)
+            for kind in ("device", "gender", "age"):
+                it[kind] = {"error": "category_not_found"}
+
+        print("   문서수", file=sys.stderr)
+        it["docs"] = doc_counts(c, kw)
+        print("      %s" % it["docs"], file=sys.stderr)
+
+        out["keywords"][kw] = it
+        time.sleep(0.3)
+
+    json.dump(out, open(OUT, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+    print("\n저장 완료: " + OUT)
+
+
+if __name__ == "__main__":
+    main()
