@@ -3,6 +3,8 @@ name: 네이버 수집
 on:
   schedule:
     - cron: '41 23 * * 0'   # UTC 일 23:41 = KST 월 08:41
+  issues:
+    types: [opened]
   workflow_dispatch:
     inputs:
       keywords:
@@ -12,10 +14,17 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
 jobs:
   collect:
     runs-on: ubuntu-latest
+    # 이슈로 들어온 경우: 저장소 주인이 연 "리서치:" 이슈만 받는다.
+    # 공개 저장소라 아무나 이슈를 열 수 있으므로 반드시 필요한 조건입니다.
+    if: >
+      github.event_name != 'issues' ||
+      (github.event.issue.user.login == github.repository_owner &&
+       startsWith(github.event.issue.title, '리서치:'))
     steps:
       - uses: actions/checkout@v4
 
@@ -35,6 +44,26 @@ jobs:
             exit 1
           fi
 
+      - name: 키워드 결정
+        id: kw
+        env:
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          DISPATCH_KW: ${{ inputs.keywords }}
+        run: |
+          if [ "${{ github.event_name }}" = "issues" ]; then
+            K="${ISSUE_TITLE#리서치:}"
+          elif [ -n "$DISPATCH_KW" ]; then
+            K="$DISPATCH_KW"
+          else
+            K="맥스컷 비에날씬 콜레올로지"
+          fi
+          # 셸 메타문자 제거 후 5개까지만 (검색어트렌드 그룹 상한)
+          K=$(printf '%s' "$K" | tr -d '\n\r\t"'"'"'`$\;&|<>()*?[]{}' | cut -c1-200)
+          K=$(printf '%s' "$K" | awk '{for(i=1;i<=NF && i<=5;i++) printf "%s%s", $i, (i<5&&i<NF?" ":"")}')
+          if [ -z "$K" ]; then K="맥스컷 비에날씬 콜레올로지"; fi
+          echo "kw=$K" >> "$GITHUB_OUTPUT"
+          echo "이번 키워드: $K"
+
       - name: 뉴스 수집
         env:
           NCP_KEY_ID: ${{ secrets.NCP_KEY_ID }}
@@ -48,7 +77,8 @@ jobs:
           SEARCHAD_API_KEY: ${{ secrets.SEARCHAD_API_KEY }}
           SEARCHAD_SECRET: ${{ secrets.SEARCHAD_SECRET }}
           CUSTOMER_ID: ${{ secrets.CUSTOMER_ID }}
-        run: python naver_keyword.py ${{ inputs.keywords || '맥스컷 비에날씬 콜레올로지' }}
+          KW: ${{ steps.kw.outputs.kw }}
+        run: python naver_keyword.py $KW
 
       - name: 결과 커밋
         run: |
@@ -61,9 +91,20 @@ jobs:
           done
           git add data
           git diff --staged --quiet || git commit -m "수집 $stamp"
+          git pull --rebase --autostash || true
           git push
 
       - uses: actions/upload-artifact@v4
         with:
           name: naver-json
           path: '*.json'
+
+      - name: 이슈 닫기
+        if: github.event_name == 'issues'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NUM: ${{ github.event.issue.number }}
+          KW: ${{ steps.kw.outputs.kw }}
+        run: |
+          gh issue comment "$NUM" --body "수집 완료: $KW / 대시보드에 자동으로 반영됩니다."
+          gh issue close "$NUM"
