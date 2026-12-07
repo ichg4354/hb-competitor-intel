@@ -44,26 +44,6 @@ jobs:
             exit 1
           fi
 
-      - name: 키워드 결정
-        id: kw
-        env:
-          ISSUE_TITLE: ${{ github.event.issue.title }}
-          DISPATCH_KW: ${{ inputs.keywords }}
-        run: |
-          if [ "${{ github.event_name }}" = "issues" ]; then
-            K="${ISSUE_TITLE#리서치:}"
-          elif [ -n "$DISPATCH_KW" ]; then
-            K="$DISPATCH_KW"
-          else
-            K="맥스컷 비에날씬 콜레올로지"
-          fi
-          # 셸 메타문자 제거 후 5개까지만 (검색어트렌드 그룹 상한)
-          K=$(printf '%s' "$K" | tr -d '\n\r\t"'"'"'`$\;&|<>()*?[]{}' | cut -c1-200)
-          K=$(printf '%s' "$K" | awk '{for(i=1;i<=NF && i<=5;i++) printf "%s%s", $i, (i<5&&i<NF?" ":"")}')
-          if [ -z "$K" ]; then K="맥스컷 비에날씬 콜레올로지"; fi
-          echo "kw=$K" >> "$GITHUB_OUTPUT"
-          echo "이번 키워드: $K"
-
       - name: 뉴스 수집
         env:
           NCP_KEY_ID: ${{ secrets.NCP_KEY_ID }}
@@ -71,14 +51,43 @@ jobs:
         run: python naver_news.py
 
       - name: 키워드 수집
+        id: kw
+        shell: bash
         env:
           NCP_KEY_ID: ${{ secrets.NCP_KEY_ID }}
           NCP_KEY: ${{ secrets.NCP_KEY }}
           SEARCHAD_API_KEY: ${{ secrets.SEARCHAD_API_KEY }}
           SEARCHAD_SECRET: ${{ secrets.SEARCHAD_SECRET }}
           CUSTOMER_ID: ${{ secrets.CUSTOMER_ID }}
-          KW: ${{ steps.kw.outputs.kw }}
-        run: python naver_keyword.py $KW
+          EVENT: ${{ github.event_name }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          DISPATCH_KW: ${{ inputs.keywords }}
+        run: |
+          # 키워드는 쉼표로 구분합니다. "편의점 영양제" 처럼 공백이 든 말을
+          # 쪼개지 않기 위해서입니다.
+          if [ "$EVENT" = "issues" ]; then
+            RAW="${ISSUE_TITLE#리서치:}"
+          elif [ -n "$DISPATCH_KW" ]; then
+            RAW="$DISPATCH_KW"
+          else
+            RAW="맥스컷, 비에날씬, 콜레올로지"
+          fi
+
+          ARGS=()
+          IFS=',' read -ra PARTS <<< "$RAW"
+          for x in "${PARTS[@]}"; do
+            # 셸 메타문자를 지우고 앞뒤 공백을 떨어냅니다
+            x=$(printf '%s' "$x" | tr -d '"'"'"'`$\\;&|<>()*?[]{}' | sed 's/^ *//; s/ *$//')
+            [ -n "$x" ] && ARGS+=("$x")
+            [ "${#ARGS[@]}" -ge 5 ] && break      # 검색어트렌드 그룹 상한
+          done
+          if [ "${#ARGS[@]}" -eq 0 ]; then
+            ARGS=("맥스컷" "비에날씬" "콜레올로지")
+          fi
+
+          printf '이번 키워드: '; printf '[%s] ' "${ARGS[@]}"; echo
+          printf 'kw=%s\n' "$(printf '%s, ' "${ARGS[@]}" | sed 's/, $//')" >> "$GITHUB_OUTPUT"
+          python naver_keyword.py "${ARGS[@]}"
 
       - name: 결과 커밋
         run: |
