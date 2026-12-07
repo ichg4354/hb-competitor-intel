@@ -89,13 +89,17 @@ jobs:
           printf 'kw=%s\n' "$(printf '%s, ' "${ARGS[@]}" | sed 's/, $//')" >> "$GITHUB_OUTPUT"
           python naver_keyword.py "${ARGS[@]}"
 
+      - name: 트렌드 리포트 수집
+        continue-on-error: true
+        run: python trend_sources.py
+
       - name: 결과 커밋
         run: |
           git config user.name  "naver-collector"
           git config user.email "actions@users.noreply.github.com"
           mkdir -p data
           stamp=$(TZ=Asia/Seoul date +%Y-%m-%d)
-          for f in naver_news.json naver_keywords.json; do
+          for f in naver_news.json naver_keywords.json trend_sources.json; do
             [ -f "$f" ] && cp "$f" "data/${stamp}_${f}" && cp "$f" "data/latest_${f}"
           done
           git add data
