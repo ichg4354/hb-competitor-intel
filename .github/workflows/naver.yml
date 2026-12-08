@@ -115,10 +115,14 @@ jobs:
           git config user.name  "naver-collector"
           git config user.email "actions@users.noreply.github.com"
           mkdir -p data
-          stamp=$(TZ=Asia/Seoul date +%Y-%m-%d)
+          # 날짜만 쓰면 같은 날 두 번째 실행이 첫 번째를 덮어씁니다. 시각까지 붙입니다.
+          stamp=$(TZ=Asia/Seoul date +%Y-%m-%d_%H%M)
           for f in naver_news.json naver_keywords.json trend_sources.json; do
             [ -f "$f" ] && cp "$f" "data/${stamp}_${f}" && cp "$f" "data/latest_${f}"
           done
+          # 실행 목록: 어떤 요청이 언제 돌았는지 한 줄씩 쌓습니다.
+          printf '%s\t%s\t%s\n' "$stamp" "${GITHUB_RUN_ID:-manual}" "$(head -c 200 request.txt | tr '\n' ' ')" \
+            >> data/runs.tsv
           git add data
           git diff --staged --quiet || git commit -m "수집 $stamp"
           git pull --rebase --autostash || true
