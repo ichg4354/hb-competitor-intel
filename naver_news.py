@@ -72,10 +72,8 @@ if _qs:
 else:
     print("경쟁사 질의: 스크립트 기본값")
 
-DAYS = 7           # 기본 수집 기간. 리서치 당일 기준 지난 7일
-# 개별인정형 원료는 인정 건 자체가 드물어 7일로 자르면 대부분 빈손입니다.
-# 이 주제만 길게 봅니다.
-DAYS_BY_TOPIC = {"mat": 90}
+DAYS = 7           # 수집한 날 기준 지난 7일. 모든 주제에 똑같이 적용합니다.
+DAYS_BY_TOPIC = {}
 PER_QUERY = 20     # 질의당 가져올 건수
 
 TAG = re.compile(r"<[^>]+>")
@@ -306,7 +304,7 @@ def main():
         print("   %-22s %s" % (k["term"], k["note"]), file=sys.stderr)
 
     json.dump(out, open(OUT, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
-    print("\n기본 %d일(개별인정형 %d일) %d건 저장: %s" % (DAYS, DAYS_BY_TOPIC["mat"], total, OUT))
+    print("\n최근 %d일 %d건 저장: %s" % (DAYS, total, OUT))
     if out["errors"]:
         print("실패한 질의 %d건이 있습니다." % len(out["errors"]))
 
