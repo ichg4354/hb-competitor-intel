@@ -44,6 +44,23 @@ jobs:
             exit 1
           fi
 
+      - name: 요청 본문 저장
+        shell: bash
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          DISPATCH_KW: ${{ inputs.keywords }}
+        run: |
+          # 워크플로는 요청을 그대로 적어 두기만 합니다. 해석은 파이썬이 합니다.
+          # 이 파일 형식이 고정이라 앞으로 설정을 늘려도 워크플로는 안 건드립니다.
+          {
+            printf 'TITLE: %s\n' "$ISSUE_TITLE"
+            printf 'DISPATCH: %s\n' "$DISPATCH_KW"
+            printf '%s\n' "$ISSUE_BODY"
+          } > request.txt
+          tr -d '\r' < request.txt > request.tmp && mv request.tmp request.txt
+          echo "--- request.txt ---"; cat request.txt
+
       - name: 뉴스 수집
         env:
           NCP_KEY_ID: ${{ secrets.NCP_KEY_ID }}
