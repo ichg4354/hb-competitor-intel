@@ -179,6 +179,11 @@ def main():
             v = got[k]
             if isinstance(v, dict):
                 print("   %s 실패 %s" % (k, v), file=sys.stderr)
+            elif not v:
+                # 검색량이 네이버 기준 아래면 트렌드 data 가 빈 배열로 옵니다.
+                # 예전에는 여기서 max() 가 터져 수집 전체가 죽었습니다.
+                monthly[k] = ({"error": "no_trend_data"}, bi)
+                print("   %-10s 검색량 없음 (트렌드 데이터 없음)" % k, file=sys.stderr)
             else:
                 print("   %-10s 최고 %s" % (k, max(x["index"] for x in v)),
                       file=sys.stderr)
