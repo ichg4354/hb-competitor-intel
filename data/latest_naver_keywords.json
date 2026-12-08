@@ -146,29 +146,32 @@
       ],
       "batch": 1,
       "category": {
-        "cat_id": "50000006",
-        "name": "식품",
-        "age_groups": 6,
-        "sparse": false
+        "cat_id": "50000008",
+        "name": "생활/건강",
+        "age_groups": 1,
+        "sparse": true
       },
       "device": {
-        "모바일": 78.7,
-        "PC": 21.3
+        "error": "sparse_data",
+        "groups_found": {
+          "모바일": 50.0,
+          "PC": 50.0
+        }
       },
       "gender": {
-        "여성": 69.3,
-        "남성": 30.7
+        "error": "sparse_data",
+        "groups_found": {
+          "여성": 100.0
+        }
       },
       "age": {
-        "10대": 0.1,
-        "20대": 3.0,
-        "30대": 19.7,
-        "40대": 38.8,
-        "50대": 29.6,
-        "60대이상": 8.8
+        "error": "sparse_data",
+        "groups_found": {
+          "50대": 100.0
+        }
       },
       "docs": {
-        "blog": 14304,
+        "blog": 14303,
         "cafe": 6396,
         "news": 1430
       }
@@ -336,7 +339,7 @@
         "60대이상": 6.1
       },
       "docs": {
-        "blog": 20443,
+        "blog": 20442,
         "cafe": 3353,
         "news": 1613
       }
