@@ -37,6 +37,41 @@ TOPICS = {
              "q": ["Z세대 소비 트렌드", "건강기능식품 소비자 조사", "이너뷰티 마케팅",
                    "건기식 인플루언서 마케팅"]},
 }
+# 경쟁사 질의는 대시보드에서 바꿉니다.
+# 워크플로가 요청 내용을 request.txt 에 그대로 적어 둡니다. 해석은 여기서 합니다.
+# 설정을 더 늘리고 싶으면 이 함수만 고치면 됩니다. 워크플로는 건드릴 필요가 없습니다.
+def ask(key, default=None):
+    """request.txt 에서 '키: 값' 한 줄을 읽습니다."""
+    path = os.path.join(HERE, "request.txt")
+    if not os.path.exists(path):
+        return default
+    for line in open(path, encoding="utf-8", errors="replace"):
+        head, sep, tail = line.partition(":")
+        if sep and head.strip() == key:
+            v = tail.strip()
+            if v:
+                return v
+    return default
+
+
+def ask_list(key, limit=20):
+    v = ask(key) or os.environ.get(key.upper().replace(" ", "_"), "")
+    out, seen = [], set()
+    for x in v.split(","):
+        x = re.sub(r"[^가-힣A-Za-z0-9 ._-]", "", x).strip()
+        if x and x not in seen:
+            seen.add(x)
+            out.append(x)
+    return out[:limit]
+
+
+_qs = ask_list("뉴스키워드")
+if _qs:
+    TOPICS["comp"]["q"] = _qs
+    print("경쟁사 질의를 요청값으로 교체: " + ", ".join(_qs))
+else:
+    print("경쟁사 질의: 스크립트 기본값")
+
 DAYS = 21          # 이 일수 안의 기사만 채택
 PER_QUERY = 20     # 질의당 가져올 건수
 
