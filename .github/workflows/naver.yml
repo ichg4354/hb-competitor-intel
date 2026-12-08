@@ -136,5 +136,5 @@ jobs:
           NUM: ${{ github.event.issue.number }}
           KW: ${{ steps.kw.outputs.kw }}
         run: |
-          gh issue comment "$NUM" --body "수집 완료: $KW / 대시보드에 자동으로 반영됩니다."
+          gh issue comment "$NUM" --body "수집 완료: $KW / 결과는 data/latest_*.json 에 쌓였습니다. 대시보드에는 자동으로 올라가지 않으니 Claude 에게 반영을 요청하세요."
           gh issue close "$NUM"
