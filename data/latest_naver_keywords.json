@@ -5,92 +5,84 @@
     "2026-11-30"
   ],
   "keywords": {
-    "위고비": {
+    "마운자로": {
       "monthly": [
         {
           "month": "2025-11",
-          "index": 100.0
+          "index": 72.0
         },
         {
           "month": "2025-12",
-          "index": 94.7
+          "index": 92.1
         },
         {
           "month": "2026-01",
-          "index": 96.4
+          "index": 100.0
         },
         {
           "month": "2026-02",
-          "index": 81.6
+          "index": 93.9
         },
         {
           "month": "2026-03",
-          "index": 67.0
+          "index": 93.8
         },
         {
           "month": "2026-04",
-          "index": 57.7
+          "index": 84.2
         },
         {
           "month": "2026-05",
-          "index": 59.8
+          "index": 80.4
         },
         {
           "month": "2026-06",
-          "index": 48.9
+          "index": 88.5
         },
         {
           "month": "2026-07",
-          "index": 41.9
+          "index": 86.6
         },
         {
           "month": "2026-08",
-          "index": 37.0
+          "index": 74.5
         },
         {
           "month": "2026-09",
-          "index": 36.8
+          "index": 69.3
         },
         {
           "month": "2026-10",
-          "index": 32.8
+          "index": 60.0
         },
         {
           "month": "2026-11",
-          "index": 22.9
+          "index": 82.0
         }
       ],
       "batch": 1,
       "category": {
         "cat_id": "50000008",
         "name": "생활/건강",
-        "age_groups": 2,
-        "sparse": true
+        "age_groups": 3,
+        "sparse": false
       },
       "device": {
-        "error": "sparse_data",
-        "groups_found": {
-          "PC": 100.0
-        }
+        "모바일": 100.0
       },
       "gender": {
-        "error": "sparse_data",
-        "groups_found": {
-          "여성": 92.9,
-          "남성": 7.1
-        }
+        "여성": 85.7,
+        "남성": 14.3
       },
       "age": {
-        "error": "sparse_data",
-        "groups_found": {
-          "30대": 92.9,
-          "50대": 7.1
-        }
+        "40대": 14.3,
+        "50대": 57.1,
+        "60대이상": 28.6
       },
       "docs": {
-        "blog": 253642,
-        "cafe": 454509,
-        "news": 34189
+        "blog": 268040,
+        "cafe": 463659,
+        "news": 19145
       }
     }
   },
