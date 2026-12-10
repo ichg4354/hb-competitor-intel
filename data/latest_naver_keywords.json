@@ -1,63 +1,92 @@
 {
-  "collected_at": "2026-12-09",
+  "collected_at": "2026-12-10",
   "period": [
     "2025-11-01",
     "2026-11-30"
   ],
   "keywords": {
-    "인지력 관리": {
+    "피쉬콜라겐": {
       "monthly": [
         {
-          "month": "2026-07",
+          "month": "2025-11",
           "index": 100.0
+        },
+        {
+          "month": "2025-12",
+          "index": 68.6
+        },
+        {
+          "month": "2026-01",
+          "index": 63.4
+        },
+        {
+          "month": "2026-02",
+          "index": 53.4
+        },
+        {
+          "month": "2026-03",
+          "index": 44.8
+        },
+        {
+          "month": "2026-04",
+          "index": 98.0
+        },
+        {
+          "month": "2026-05",
+          "index": 64.2
+        },
+        {
+          "month": "2026-06",
+          "index": 35.0
+        },
+        {
+          "month": "2026-07",
+          "index": 34.9
+        },
+        {
+          "month": "2026-08",
+          "index": 30.9
+        },
+        {
+          "month": "2026-09",
+          "index": 50.2
+        },
+        {
+          "month": "2026-10",
+          "index": 53.0
+        },
+        {
+          "month": "2026-11",
+          "index": 42.9
         }
       ],
       "batch": 1,
       "category": {
-        "cat_id": null,
-        "name": null,
-        "age_groups": 0,
+        "cat_id": "50000006",
+        "name": "식품",
+        "age_groups": 6,
         "sparse": false
       },
       "device": {
-        "error": "category_not_found"
+        "모바일": 79.2,
+        "PC": 20.8
       },
       "gender": {
-        "error": "category_not_found"
+        "여성": 60.5,
+        "남성": 39.5
       },
       "age": {
-        "error": "category_not_found"
+        "10대": 0.2,
+        "20대": 3.7,
+        "30대": 12.2,
+        "40대": 23.3,
+        "50대": 33.2,
+        "60대이상": 27.6
       },
       "docs": {
-        "blog": 3093515,
-        "cafe": 352787,
-        "news": 5795
-      }
-    },
-    "레드써클 토탈케어": {
-      "monthly": {
-        "error": "no_trend_data"
-      },
-      "batch": 1,
-      "category": {
-        "cat_id": null,
-        "name": null,
-        "age_groups": 0,
-        "sparse": false
-      },
-      "device": {
-        "error": "category_not_found"
-      },
-      "gender": {
-        "error": "category_not_found"
-      },
-      "age": {
-        "error": "category_not_found"
-      },
-      "docs": {
-        "blog": 142,
-        "cafe": 285,
-        "news": 76
+        "blog": 242144,
+        "cafe": 39018,
+        "news": 9647
       }
     }
   },
