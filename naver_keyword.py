@@ -154,13 +154,15 @@ def main():
     kws = sys.argv[1:] or KEYWORDS
     c = creds()
     t = dt.date.today()
-    e = t.replace(day=1) - dt.timedelta(days=1)
+    # 어제까지 받습니다. 이번 달도 들어오고, 월 수가 13개로 유지돼
+    # 그래프 눈금 간격이 일정합니다. 이번 달은 날짜가 덜 차서 값이 낮게 나옵니다.
+    e = t - dt.timedelta(days=1)
     s = (e.replace(day=1) - dt.timedelta(days=365)).replace(day=1)
     s, e = s.isoformat(), e.isoformat()
 
     out = {"collected_at": t.isoformat(), "period": [s, e], "keywords": {},
            "method": {
-               "월별추이": "검색어트렌드 API. 같은 batch 번호끼리만 크기 비교 가능. 절대 검색수 아님",
+               "월별추이": "검색어트렌드 API. 같은 batch 번호끼리만 크기 비교 가능. 절대 검색수 아님. 마지막 달은 진행 중이라 날짜가 덜 찼습니다",
                "기기/성별/연령": "쇼핑인사이트 키워드 API. 네이버쇼핑 클릭 기준 비중(%)",
                "문서수": "네이버 검색 API total. 콘텐츠 경쟁강도 대용이며 광고 경쟁강도가 아님",
                "미수집": "월간 절대 검색수. 검색광고 키워드도구가 있어야 하며 계정 책임자 권한 필요"}}
