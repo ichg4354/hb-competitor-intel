@@ -19,12 +19,15 @@ permissions:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    # 이슈로 들어온 경우: 저장소 주인이 연 "리서치:" 이슈만 받는다.
+    # 이슈로 들어온 경우: 저장소 주인이 연 아래 접두어 이슈만 받는다.
     # 공개 저장소라 아무나 이슈를 열 수 있으므로 반드시 필요한 조건입니다.
+    #   리서치:  키워드만    뉴스:  뉴스만    트렌드:  트렌드 리포트만
     if: >
       github.event_name != 'issues' ||
       (github.event.issue.user.login == github.repository_owner &&
-       startsWith(github.event.issue.title, '리서치:'))
+       (startsWith(github.event.issue.title, '리서치:') ||
+        startsWith(github.event.issue.title, '뉴스:') ||
+        startsWith(github.event.issue.title, '트렌드:')))
     steps:
       - uses: actions/checkout@v4
 
@@ -61,7 +64,31 @@ jobs:
           tr -d '\r' < request.txt > request.tmp && mv request.tmp request.txt
           echo "--- request.txt ---"; cat request.txt
 
+      - name: 돌릴 작업 정하기
+        id: plan
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+        run: |
+          # 버튼마다 하나씩만 돌게 나눕니다. 예전에는 이슈 하나가 셋을 다 돌렸습니다.
+          # 일정 실행과 수동 실행은 예전처럼 셋을 다 돕니다.
+          NEWS=1; KW=1; TREND=1
+          if [ "$EVENT" = "issues" ]; then
+            NEWS=0; KW=0; TREND=0
+            case "$ISSUE_TITLE" in
+              "뉴스:"*)   NEWS=1 ;;
+              "트렌드:"*) TREND=1 ;;
+              "리서치:"*) KW=1 ;;
+            esac
+          fi
+          echo "news=$NEWS"   >> "$GITHUB_OUTPUT"
+          echo "kw=$KW"       >> "$GITHUB_OUTPUT"
+          echo "trend=$TREND" >> "$GITHUB_OUTPUT"
+          echo "이번에 돌릴 것: 뉴스=$NEWS 키워드=$KW 트렌드=$TREND"
+
       - name: 뉴스 수집
+        if: steps.plan.outputs.news == '1'
         env:
           NCP_KEY_ID: ${{ secrets.NCP_KEY_ID }}
           NCP_KEY: ${{ secrets.NCP_KEY }}
@@ -69,6 +96,7 @@ jobs:
 
       - name: 키워드 수집
         id: kw
+        if: steps.plan.outputs.kw == '1'
         shell: bash
         env:
           NCP_KEY_ID: ${{ secrets.NCP_KEY_ID }}
@@ -145,6 +173,7 @@ jobs:
           python naver_keyword.py "${ARGS[@]}"
 
       - name: 트렌드 리포트 수집
+        if: steps.plan.outputs.trend == '1'
         continue-on-error: true
         run: python trend_sources.py
 
@@ -178,5 +207,6 @@ jobs:
           NUM: ${{ github.event.issue.number }}
           KW: ${{ steps.kw.outputs.kw }}
         run: |
-          gh issue comment "$NUM" --body "수집 완료: $KW / 결과는 data/latest_*.json 에 쌓였습니다. 대시보드에는 자동으로 올라가지 않으니 Claude 에게 반영을 요청하세요."
+          DONE="뉴스=${{ steps.plan.outputs.news }} 키워드=${{ steps.plan.outputs.kw }} 트렌드=${{ steps.plan.outputs.trend }}"
+          gh issue comment "$NUM" --body "수집 완료 ($DONE) ${KW:+/ 키워드: $KW} / 결과는 data/latest_*.json 에 쌓였습니다. 대시보드에는 자동으로 올라가지 않으니 Claude 에게 반영을 요청하세요."
           gh issue close "$NUM"
