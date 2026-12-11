@@ -10,7 +10,7 @@ on:
       keywords:
         description: '키워드 (공백 구분, 최대 5개)'
         required: false
-        default: '맥스컷 비에날씬 콜레올로지'
+        default: '스키니랩, 헬스헬퍼, 비에날씬, 푸드올로지, 에스더포뮬러'
 
 permissions:
   contents: write
@@ -80,6 +80,15 @@ jobs:
           ISSUE_TITLE: ${{ github.event.issue.title }}
           DISPATCH_KW: ${{ inputs.keywords }}
         run: |
+          # 우리 브랜드와 추적 경쟁사. 대시보드 설정과 같이 손봐야 합니다.
+          OURS="스키니랩"
+          RIVALS=("헬스헬퍼" "비에날씬" "푸드올로지" "에스더포뮬러")
+          # 주간 자동 실행 기본값 = 대시보드 설정의 추적 경쟁사 + 스키니랩.
+          # 워크플로는 아티팩트 DB 를 못 읽으므로 여기에 베껴 둡니다.
+          # 대시보드에서 경쟁사를 바꾸면 여기도 같이 고치세요.
+          # 대시보드가 WEEKLY_KW 와 설정을 대조해 어긋나면 화면에 경고를 띄웁니다.
+          WEEKLY="스키니랩, 헬스헬퍼, 비에날씬, 푸드올로지, 에스더포뮬러"
+
           # 키워드는 쉼표로 구분합니다. "편의점 영양제" 처럼 공백이 든 말을
           # 쪼개지 않기 위해서입니다.
           if [ "$EVENT" = "issues" ]; then
@@ -87,7 +96,7 @@ jobs:
           elif [ -n "$DISPATCH_KW" ]; then
             RAW="$DISPATCH_KW"
           else
-            RAW="맥스컷, 비에날씬, 콜레올로지"
+            RAW="$WEEKLY"
           fi
 
           ARGS=()
@@ -99,7 +108,30 @@ jobs:
             [ "${#ARGS[@]}" -ge 5 ] && break      # 검색어트렌드 그룹 상한
           done
           if [ "${#ARGS[@]}" -eq 0 ]; then
-            ARGS=("맥스컷" "비에날씬" "콜레올로지")
+            IFS=',' read -ra PARTS <<< "$WEEKLY"
+            for x in "${PARTS[@]}"; do
+              x=$(printf '%s' "$x" | sed 's/^ *//; s/ *$//')
+              [ -n "$x" ] && ARGS+=("$x")
+            done
+          fi
+
+          # 우리 브랜드는 경쟁사와 반드시 같은 호출에 들어가야 합니다. 검색어트렌드 지수는
+          # 한 응답 안에서만 정규화되므로, 따로 돌린 스키니랩은 경쟁사 선과 같은 그래프에
+          # 올릴 수 없습니다. 대시보드에도 같은 규칙이 걸려 있습니다.
+          # 경쟁사가 하나도 없는 호출(원료명·SKU 만)에는 넣지 않습니다. 한 자리만 축냅니다.
+          HAS_BRAND=0; HAS_OURS=0
+          for x in "${ARGS[@]}"; do
+            [ "$x" = "$OURS" ] && HAS_OURS=1
+            for b in "${RIVALS[@]}"; do [ "$x" = "$b" ] && HAS_BRAND=1; done
+          done
+          if [ "$HAS_BRAND" = "1" ] && [ "$HAS_OURS" = "0" ]; then
+            KEEP=("${ARGS[@]}")
+            ARGS=("$OURS")
+            for x in "${KEEP[@]}"; do
+              [ "${#ARGS[@]}" -ge 5 ] && break
+              ARGS+=("$x")
+            done
+            echo "우리 브랜드($OURS)를 맨 앞에 넣었습니다. 경쟁사와 같은 호출이어야 지수가 비교됩니다."
           fi
 
           printf '이번 키워드: '; printf '[%s] ' "${ARGS[@]}"; echo
